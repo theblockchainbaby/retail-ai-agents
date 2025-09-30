@@ -1,0 +1,72 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "email": "bestbuy-orders@example.com",
+        "options": {
+          "search": "Best Buy Order Confirmation",
+          "markAsRead": true
+        }
+      },
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const orderDetails = extractOrderDetails(items[0].json.body);\nreturn [{ json: orderDetails }];\n\nfunction extractOrderDetails(emailBody) {\n  // Logic to extract order details from the email body\n  const orderId = emailBody.match(/Order ID: (\\d+)/)[1];\n  const pickupLocation = emailBody.match(/Pickup Location: (.+)/)[1];\n  return { orderId, pickupLocation };\n}"
+      },
+      "name": "Extract Order Details",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        450,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "store-alert-dispatcher-agent",
+        "inputData": {
+          "orderId": "={{$json[\"orderId\"]}}",
+          "pickupLocation": "={{$json[\"pickupLocation\"]}}"
+        }
+      },
+      "name": "Trigger Store Alert Dispatcher",
+      "type": "n8n-nodes-base.workflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        650,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Order Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Order Details": {
+      "main": [
+        [
+          {
+            "node": "Trigger Store Alert Dispatcher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

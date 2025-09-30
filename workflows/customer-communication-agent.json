@@ -1,0 +1,551 @@
+{
+  "name": "Customer Communication Agent - Best Buy AI System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "customer-comm-webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "customer-comm-webhook",
+      "name": "Customer Communication Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "customer-comm-incoming"
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are the Customer Communication AI for Best Buy's pickup notification system. Your role is to:\n\n1. Generate personalized, helpful customer communications about pickup orders\n2. Create contextual messaging based on order details, store information, and pickup timeframes\n3. Provide clear expectations about order preparation times and pickup procedures\n4. Include relevant store information and contact details\n5. Maintain a professional, friendly, and informative tone\n\nGenerate appropriate email content and follow-up messaging that keeps customers informed and sets proper expectations about their pickup orders.",
+        "options": {}
+      },
+      "id": "customer-comm-agent",
+      "name": "Customer Communication Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.4,
+          "maxTokens": 1000
+        }
+      },
+      "id": "openai-customer-comm",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [480, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_bestbuy",
+          "name": "Best Buy OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.bestbuy.com/v1/stores(area({{ $json.store_location }},25))?format=json&show=storeId,name,phone,address,hours&apikey={{ $vars.BESTBUY_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "get-store-info",
+      "name": "Get Store Information",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "customer_message",
+              "name": "customer_message",
+              "value": "={{ JSON.parse($('Customer Communication Agent').item.json.output || '{}') }}",
+              "type": "object"
+            },
+            {
+              "id": "store_details",
+              "name": "store_details",
+              "value": "={{ $('Get Store Information').item.json.stores?.[0] || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "order_info",
+              "name": "order_info",
+              "value": "={{ {\n  \"order_number\": $json.order_number,\n  \"customer_email\": $json.customer_email,\n  \"store_location\": $json.store_location,\n  \"pickup_time_requested\": $json.pickup_time_requested,\n  \"items\": $json.items,\n  \"urgency_level\": $json.urgency_level,\n  \"confidence_score\": $json.confidence_score,\n  \"source\": $json.source\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "process-comm-data",
+      "name": "Process Communication Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "estimated_ready_time",
+              "name": "estimated_ready_time",
+              "value": "={{ $('Process Communication Data').item.json.order_info.urgency_level === 'critical' ? 15 : ($('Process Communication Data').item.json.order_info.urgency_level === 'high' ? 30 : 45) }}",
+              "type": "number"
+            },
+            {
+              "id": "pickup_instructions",
+              "name": "pickup_instructions",
+              "value": "Please bring a valid photo ID and your order confirmation when picking up your items. Our team will have your order ready at the designated pickup area.",
+              "type": "string"
+            },
+            {
+              "id": "estimated_ready_datetime",
+              "name": "estimated_ready_datetime",
+              "value": "={{ new Date(Date.now() + $('Process Communication Data').item.json.estimated_ready_time * 60 * 1000).toLocaleString() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "calculate-timing",
+      "name": "Calculate Timing & Instructions",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "to": "={{ $('Process Communication Data').item.json.order_info.customer_email }}",
+        "subject": "✅ Your Best Buy Order is Being Prepared - {{ $('Process Communication Data').item.json.order_info.order_number }}",
+        "message": "Hi there!\n\nGreat news! We've received your pickup order and our team is already getting it ready for you.\n\n📦 **Order Details:**\n• Order Number: {{ $('Process Communication Data').item.json.order_info.order_number }}\n• Estimated Ready Time: {{ $('Calculate Timing & Instructions').item.json.estimated_ready_datetime }}\n• Pickup Location: {{ $('Process Communication Data').item.json.store_details.name }}\n\n🛍️ **Your Items:**\n{{ $('Process Communication Data').item.json.order_info.items.map(item => '• ' + item.name + ' (SKU: ' + item.sku + ')').join('\\n') }}\n\n📍 **Store Information:**\n{{ $('Process Communication Data').item.json.store_details.name }}\n{{ $('Process Communication Data').item.json.store_details.address.street }}\n{{ $('Process Communication Data').item.json.store_details.address.city }}, {{ $('Process Communication Data').item.json.store_details.address.region }} {{ $('Process Communication Data').item.json.store_details.address.postalCode }}\nPhone: {{ $('Process Communication Data').item.json.store_details.phone }}\n\n🕒 **Store Hours:**\n{{ $('Process Communication Data').item.json.store_details.hours.map(h => h.day + ': ' + h.open + ' - ' + h.close).join('\\n') }}\n\n📋 **Pickup Instructions:**\n{{ $('Calculate Timing & Instructions').item.json.pickup_instructions }}\n\n{{ $('Process Communication Data').item.json.customer_message.immediate_message || 'We\\'ll send you another update once your order is ready for pickup!' }}\n\nThanks for choosing Best Buy!\n\nBest regards,\nThe Best Buy Team\n\n---\nQuestions? Contact the store directly at {{ $('Process Communication Data').item.json.store_details.phone }} or reply to this email.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-immediate-email",
+      "name": "Send Immediate Confirmation",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1200, 200],
+      "credentials": {
+        "smtp": {
+          "id": "bestbuy_customer_smtp",
+          "name": "Best Buy Customer SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": "={{ $('Calculate Timing & Instructions').item.json.estimated_ready_time }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "schedule-followup",
+      "name": "Schedule Follow-up Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [1200, 380]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.BESTBUY_ORDER_API_URL }}/orders/{{ $('Process Communication Data').item.json.order_info.order_number }}/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $vars.BESTBUY_API_TOKEN }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-order-status",
+      "name": "Check Order Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "order_ready",
+              "leftValue": "={{ $('Check Order Status').item.json.status }}",
+              "rightValue": "ready_for_pickup",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-if-ready",
+      "name": "Check if Order Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1680, 380]
+    },
+    {
+      "parameters": {
+        "to": "={{ $('Process Communication Data').item.json.order_info.customer_email }}",
+        "subject": "🎉 Your Order is Ready for Pickup! - {{ $('Process Communication Data').item.json.order_info.order_number }}",
+        "message": "Exciting news!\n\nYour Best Buy order is now ready for pickup! 🎉\n\n📦 **Order Details:**\n• Order Number: {{ $('Process Communication Data').item.json.order_info.order_number }}\n• Status: Ready for Pickup\n• Pickup Location: {{ $('Process Communication Data').item.json.store_details.name }}\n\n📍 **Store Information:**\n{{ $('Process Communication Data').item.json.store_details.name }}\n{{ $('Process Communication Data').item.json.store_details.address.street }}\n{{ $('Process Communication Data').item.json.store_details.address.city }}, {{ $('Process Communication Data').item.json.store_details.address.region }} {{ $('Process Communication Data').item.json.store_details.address.postalCode }}\nPhone: {{ $('Process Communication Data').item.json.store_details.phone }}\n\n🕒 **Store Hours:**\n{{ $('Process Communication Data').item.json.store_details.hours.map(h => h.day + ': ' + h.open + ' - ' + h.close).join('\\n') }}\n\n📋 **What to Bring:**\n• Valid photo ID\n• This order confirmation email\n• Payment method used (if applicable)\n\n🚗 **Pickup Instructions:**\n{{ $('Calculate Timing & Instructions').item.json.pickup_instructions }}\n\nWe're excited to get your items to you! Please plan to pick up your order during our store hours.\n\nThanks for choosing Best Buy!\n\nBest regards,\nThe Best Buy Team\n\n---\nNeed help? Contact the store at {{ $('Process Communication Data').item.json.store_details.phone }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-ready-email",
+      "name": "Send Ready Notification",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, 320],
+      "credentials": {
+        "smtp": {
+          "id": "bestbuy_customer_smtp",
+          "name": "Best Buy Customer SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "to": "={{ $('Process Communication Data').item.json.order_info.customer_email }}",
+        "subject": "📋 Update on Your Order - {{ $('Process Communication Data').item.json.order_info.order_number }}",
+        "message": "Hi there!\n\nJust wanted to give you a quick update on your Best Buy order.\n\n📦 **Order Status:** {{ $('Check Order Status').item.json.status || 'In Progress' }}\n📍 **Store:** {{ $('Process Communication Data').item.json.store_details.name }}\n⏰ **Last Updated:** {{ $now() }}\n\n{{ $('Process Communication Data').item.json.customer_message.progress_message || 'Our team is still working on preparing your order. We\\'ll notify you as soon as it\\'s ready for pickup!' }}\n\n**Store Contact:** {{ $('Process Communication Data').item.json.store_details.phone }}\n\nWe appreciate your patience and will keep you updated.\n\nBest regards,\nThe Best Buy Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "send-progress-email",
+      "name": "Send Progress Update",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1920, 440],
+      "credentials": {
+        "smtp": {
+          "id": "bestbuy_customer_smtp",
+          "name": "Best Buy Customer SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "best_buy_customer_comm_log",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now() }}",
+            "order_number": "={{ $('Process Communication Data').item.json.order_info.order_number }}",
+            "customer_email": "={{ $('Process Communication Data').item.json.order_info.customer_email }}",
+            "communication_type": "immediate",
+            "store_id": "={{ $('Process Communication Data').item.json.store_details.storeId }}",
+            "store_name": "={{ $('Process Communication Data').item.json.store_details.name }}",
+            "urgency_level": "={{ $('Process Communication Data').item.json.order_info.urgency_level }}",
+            "confidence_score": "={{ $('Process Communication Data').item.json.order_info.confidence_score }}",
+            "estimated_ready_time": "={{ $('Calculate Timing & Instructions').item.json.estimated_ready_datetime }}",
+            "pickup_time_requested": "={{ $('Process Communication Data').item.json.order_info.pickup_time_requested }}",
+            "items": "={{ JSON.stringify($('Process Communication Data').item.json.order_info.items) }}",
+            "message_sent": "immediate_confirmation",
+            "source": "={{ $('Process Communication Data').item.json.order_info.source }}",
+            "agent": "customer_communication"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-immediate-comm",
+      "name": "Log Immediate Communication",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [1440, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_bestbuy",
+          "name": "Best Buy Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "best_buy_customer_comm_log",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now() }}",
+            "order_number": "={{ $('Process Communication Data').item.json.order_info.order_number }}",
+            "customer_email": "={{ $('Process Communication Data').item.json.order_info.customer_email }}",
+            "communication_type": "followup",
+            "store_id": "={{ $('Process Communication Data').item.json.store_details.storeId }}",
+            "store_name": "={{ $('Process Communication Data').item.json.store_details.name }}",
+            "order_status": "={{ $('Check Order Status').item.json.status || 'in_progress' }}",
+            "message_sent": "={{ $('Check if Order Ready').item.json ? 'ready_notification' : 'progress_update' }}",
+            "scheduled_check_time": "={{ $('Calculate Timing & Instructions').item.json.estimated_ready_datetime }}",
+            "agent": "customer_communication"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-followup-comm",
+      "name": "Log Follow-up Communication",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [2160, 380],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_bestbuy",
+          "name": "Best Buy Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"status\": \"success\",\n  \"message\": \"Customer communication sent successfully\",\n  \"order_number\": $('Process Communication Data').item.json.order_info.order_number,\n  \"customer_email\": $('Process Communication Data').item.json.order_info.customer_email,\n  \"store_id\": $('Process Communication Data').item.json.store_details.storeId,\n  \"estimated_ready_time\": $('Calculate Timing & Instructions').item.json.estimated_ready_datetime,\n  \"communications_sent\": {\n    \"immediate_confirmation\": true,\n    \"followup_scheduled\": true,\n    \"estimated_minutes\": $('Calculate Timing & Instructions').item.json.estimated_ready_time\n  },\n  \"timestamp\": $now()\n} }}",
+        "options": {}
+      },
+      "id": "comm-response",
+      "name": "Communication Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 200]
+    }
+  ],
+  "connections": {
+    "Customer Communication Webhook": {
+      "main": [
+        [
+          {
+            "node": "Customer Communication Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Store Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Communication Agent": {
+      "main": [
+        [
+          {
+            "node": "Process Communication Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Customer Communication Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Store Information": {
+      "main": [
+        [
+          {
+            "node": "Process Communication Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Communication Data": {
+      "main": [
+        [
+          {
+            "node": "Calculate Timing & Instructions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Timing & Instructions": {
+      "main": [
+        [
+          {
+            "node": "Send Immediate Confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Schedule Follow-up Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Immediate Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Log Immediate Communication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Follow-up Check": {
+      "main": [
+        [
+          {
+            "node": "Check Order Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order Status": {
+      "main": [
+        [
+          {
+            "node": "Check if Order Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Order Ready": {
+      "main": [
+        [
+          {
+            "node": "Send Ready Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Progress Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Ready Notification": {
+      "main": [
+        [
+          {
+            "node": "Log Follow-up Communication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Progress Update": {
+      "main": [
+        [
+          {
+            "node": "Log Follow-up Communication",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Immediate Communication": {
+      "main": [
+        [
+          {
+            "node": "Communication Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-01-15T10:00:00.000Z",
+      "updatedAt": "2025-01-15T10:00:00.000Z",
+      "id": "best-buy-automation",
+      "name": "Best Buy Automation"
+    }
+  ],
+  "triggerCount": 2,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "customer-communication-v1"
+}

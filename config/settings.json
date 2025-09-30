@@ -1,0 +1,109 @@
+{
+  "system": {
+    "timezone": "America/New_York",
+    "defaultLanguage": "en",
+    "debugMode": false,
+    "enableLogging": true,
+    "maxRetries": 3,
+    "timeoutMinutes": 10
+  },
+  "order_detection": {
+    "emailCheckInterval": "*/1 * * * *",
+    "confidenceThreshold": 0.7,
+    "emailFilters": {
+      "sender": "noreply@bestbuy.com",
+      "subjectKeywords": ["pickup", "ready", "available"],
+      "lookbackMinutes": 5
+    },
+    "aiSettings": {
+      "model": "gpt-4",
+      "temperature": 0.2,
+      "maxTokens": 1500
+    }
+  },
+  "store_alerts": {
+    "urgencyLevels": {
+      "critical": {
+        "channels": ["email", "sms", "slack", "pos"],
+        "escalationMinutes": 5
+      },
+      "high": {
+        "channels": ["email", "sms", "slack", "pos"],
+        "escalationMinutes": 15
+      },
+      "medium": {
+        "channels": ["email", "slack"],
+        "escalationMinutes": 30
+      },
+      "low": {
+        "channels": ["email"],
+        "escalationMinutes": 60
+      }
+    },
+    "aiSettings": {
+      "model": "gpt-4",
+      "temperature": 0.3,
+      "maxTokens": 1200
+    }
+  },
+  "customer_communication": {
+    "estimatedReadyTimes": {
+      "critical": 15,
+      "high": 30,
+      "medium": 45,
+      "low": 60
+    },
+    "followupCheckMinutes": {
+      "critical": 15,
+      "high": 30,
+      "medium": 45,
+      "low": 60
+    },
+    "aiSettings": {
+      "model": "gpt-4",
+      "temperature": 0.4,
+      "maxTokens": 1000
+    }
+  },
+  "master_coordination": {
+    "healthCheckInterval": "*/5 * * * *",
+    "alertThresholds": {
+      "minOrdersPerDay": 1,
+      "minConfidenceScore": 0.7,
+      "maxResponseTimeMinutes": 5
+    },
+    "aiSettings": {
+      "model": "gpt-4",
+      "temperature": 0.1,
+      "maxTokens": 1200
+    }
+  },
+  "logging": {
+    "googleSheets": {
+      "orderLogId": "best_buy_order_log",
+      "alertLogId": "best_buy_alert_log",
+      "commLogId": "best_buy_customer_comm_log",
+      "healthLogId": "best_buy_system_health_log"
+    },
+    "retention": {
+      "days": 90
+    }
+  },
+  "notifications": {
+    "slack": {
+      "channels": {
+        "orders": "#bestbuy-order-alerts",
+        "system": "#bestbuy-ai-system",
+        "errors": "#bestbuy-errors"
+      }
+    },
+    "email": {
+      "adminContacts": ["admin@bestbuy.com", "tech-team@bestbuy.com"],
+      "storeManagerPrefix": "store-manager-",
+      "pickupTeamPrefix": "pickup-team-"
+    }
+  },
+  "n8n": {
+    "start": true
+  }
+}

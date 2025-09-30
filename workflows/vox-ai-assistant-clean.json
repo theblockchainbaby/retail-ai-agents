@@ -1,0 +1,327 @@
+{
+  "name": "VOX AI Assistant - Clean Routing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vox-assistant",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "vox-webhook",
+      "name": "VOX Input",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "vox-assistant-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is_text",
+              "leftValue": "={{ $json.input_type }}",
+              "rightValue": "text",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-input-type",
+      "name": "Check Input Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "user_message",
+              "name": "user_message",
+              "value": "={{ $json.text_input }}",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "value": "={{ $now() }}",
+              "type": "string"
+            },
+            {
+              "id": "session_id",
+              "name": "session_id", 
+              "value": "vox_session",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepare-data",
+      "name": "Prepare Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are VOX, an intelligent assistant that can send emails and SMS messages. Based on the user's request, determine the appropriate action and use the right tool.\n\nRules:\n- For email requests (contains '@', 'email', 'e-mail', 'mail'): Use the Email tool\n- For SMS/text requests (contains 'text', 'sms', 'message'): Use the SMS tool\n- Extract recipient information and message content\n- Always provide clear confirmation\n\nExamples:\n'Send email to john@company.com about the meeting' → Use Email tool\n'Text mom about dinner' → Use SMS tool",
+        "options": {
+          "systemMessageTemplate": true
+        }
+      },
+      "id": "vox-ai-agent",
+      "name": "VOX AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 300
+        }
+      },
+      "id": "openai-model",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [960, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "your_openai_credentials",
+          "name": "VOX OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdTemplate": "={{ $json.session_id }}",
+        "contextWindowLength": 5
+      },
+      "id": "simple-memory",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1,
+      "position": [960, 560]
+    },
+    {
+      "parameters": {
+        "name": "send_email",
+        "description": "Send an email to a specified recipient",
+        "workflowId": {
+          "__rl": true,
+          "value": "email_sender_workflow",
+          "mode": "list"
+        },
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\n  \"recipient\": \"user@example.com\",\n  \"subject\": \"Email subject\",\n  \"message\": \"Email content\"\n}"
+      },
+      "id": "email-tool",
+      "name": "Email Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1,
+      "position": [1200, 200]
+    },
+    {
+      "parameters": {
+        "name": "send_sms",
+        "description": "Send an SMS/text message to a phone number",
+        "workflowId": {
+          "__rl": true,
+          "value": "sms_sender_workflow", 
+          "mode": "list"
+        },
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\n  \"recipient\": \"+1234567890\",\n  \"message\": \"SMS content\"\n}"
+      },
+      "id": "sms-tool",
+      "name": "SMS Tool", 
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "status",
+              "name": "status",
+              "value": "success",
+              "type": "string"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "value": "={{ $('VOX AI Agent').first().json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "action_taken",
+              "name": "action_taken",
+              "value": "VOX AI Assistant executed",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp", 
+              "value": "={{ $now() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format-response",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "send-response",
+      "name": "Send Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 300]
+    }
+  ],
+  "connections": {
+    "VOX Input": {
+      "main": [
+        [
+          {
+            "node": "Check Input Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Input Type": {
+      "main": [
+        [
+          {
+            "node": "Prepare Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prepare Data": {
+      "main": [
+        [
+          {
+            "node": "VOX AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "VOX AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "VOX AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "VOX AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "VOX AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "VOX AI Agent",
+            "type": "ai_tool",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Format Response": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-08-17T00:00:00.000Z",
+      "updatedAt": "2025-08-17T00:00:00.000Z", 
+      "id": "vox-ai-assistant",
+      "name": "VOX AI Assistant"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-08-17T00:00:00.000Z",
+  "versionId": "vox-clean-v1"
+}

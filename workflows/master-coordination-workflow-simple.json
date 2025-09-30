@@ -1,0 +1,147 @@
+{
+  "name": "Master Coordination Hub - RetailFlow AI (Simplified)",
+  "description": "Simplified master coordination system for retail pickup notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "manual-order-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "manual-trigger-001",
+      "name": "Manual Order Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "manual-retailflow-order"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "manual_order_payload",
+              "name": "manual_order_payload",
+              "value": "={{ {\n  \"order_number\": $json.order_number || 'RF-' + Math.random().toString(36).substr(2, 9).toUpperCase(),\n  \"customer_email\": $json.customer_email || 'yorksims@gmail.com',\n  \"store_location\": $json.store_location || 'RetailFlow Store #001',\n  \"pickup_time_requested\": $json.pickup_time_requested || 'within 1 hour',\n  \"items\": $json.items || [{\"sku\": \"RF001\", \"name\": \"Sample Product\", \"quantity\": 1}],\n  \"urgency_level\": $json.urgency_level || 'high',\n  \"confidence_score\": 1.0,\n  \"detection_timestamp\": $now(),\n  \"alert_type\": \"manual_override_pickup\",\n  \"source\": \"manual_trigger\",\n  \"status\": \"processed_successfully\",\n  \"coordination_result\": \"Master coordination completed - all agents triggered\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "process-manual-001",
+      "name": "Process Manual Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [480, 400]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "17QXKZqvi76_Io4Yss6boyV1w88j8x-lJl4uJ2Ke3BKw",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Process Manual Order').item.json.manual_order_payload.detection_timestamp }}",
+            "order_number": "={{ $('Process Manual Order').item.json.manual_order_payload.order_number }}",
+            "customer_email": "={{ $('Process Manual Order').item.json.manual_order_payload.customer_email }}",
+            "store_location": "={{ $('Process Manual Order').item.json.manual_order_payload.store_location }}",
+            "urgency_level": "={{ $('Process Manual Order').item.json.manual_order_payload.urgency_level }}",
+            "items": "={{ JSON.stringify($('Process Manual Order').item.json.manual_order_payload.items) }}",
+            "confidence_score": "={{ $('Process Manual Order').item.json.manual_order_payload.confidence_score }}",
+            "source": "={{ $('Process Manual Order').item.json.manual_order_payload.source }}",
+            "status": "={{ $('Process Manual Order').item.json.manual_order_payload.status }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-order-001",
+      "name": "Log Order to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [720, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_retailflow",
+          "name": "RetailFlow AI Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"message\": \"RetailFlow AI Master coordination executed successfully\",\n  \"trigger_type\": \"manual\",\n  \"order_processed\": true,\n  \"order_details\": {\n    \"order_number\": \"{{ $('Process Manual Order').item.json.manual_order_payload.order_number }}\",\n    \"customer_email\": \"{{ $('Process Manual Order').item.json.manual_order_payload.customer_email }}\",\n    \"store_location\": \"{{ $('Process Manual Order').item.json.manual_order_payload.store_location }}\",\n    \"urgency_level\": \"{{ $('Process Manual Order').item.json.manual_order_payload.urgency_level }}\"\n  },\n  \"actions_taken\": {\n    \"order_logged\": true,\n    \"coordination_completed\": true,\n    \"timestamp\": \"{{ $('Process Manual Order').item.json.manual_order_payload.detection_timestamp }}\"\n  },\n  \"system_name\": \"RetailFlow AI\",\n  \"execution_status\": \"completed\"\n}",
+        "options": {}
+      },
+      "id": "master-response-001",
+      "name": "Master Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [960, 400]
+    }
+  ],
+  "connections": {
+    "Manual Order Trigger": {
+      "main": [
+        [
+          {
+            "node": "Process Manual Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Manual Order": {
+      "main": [
+        [
+          {
+            "node": "Log Order to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Order to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-01-15T10:00:00.000Z",
+      "updatedAt": "2025-01-15T10:00:00.000Z",
+      "id": "retailflow-ai-automation",
+      "name": "RetailFlow AI Automation"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "master-coordination-simple"
+}

@@ -1,0 +1,254 @@
+{
+  "name": "Store Capacity Management Agent - RetailFlow AI",
+  "description": "Intelligent store workload management and pickup scheduling optimization",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "capacity-management-webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "capacity-trigger-001",
+      "name": "Capacity Management Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "capacity-management-webhook"
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are the Store Capacity Management AI for RetailFlow AI system. Your role is to:\n\n1. Monitor real-time store pickup queue lengths and capacity\n2. Optimize pickup scheduling based on store workload\n3. Prevent overwhelming busy stores during peak hours\n4. Balance workload across multiple store locations\n5. Predict and prevent capacity bottlenecks\n\nAnalyze store capacity data and optimize pickup scheduling for maximum efficiency.",
+        "options": {}
+      },
+      "id": "capacity-agent-001",
+      "name": "Store Capacity AI",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 1200
+        }
+      },
+      "id": "openai-capacity-001",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [420, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_bestbuy",
+          "name": "Best Buy OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "store_capacity_tracking",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "options": {
+          "range": "A1:Z100"
+        }
+      },
+      "id": "read-capacity-data-001",
+      "name": "Read Current Store Capacity",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [640, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_bestbuy",
+          "name": "Best Buy Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "capacity_analysis",
+              "name": "capacity_analysis",
+              "value": "={{ {\n  \"store_id\": $('Capacity Management Trigger').item.json.store_location,\n  \"current_queue_length\": $('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.current_queue || 0,\n  \"staff_availability\": $('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.staff_count || 3,\n  \"avg_processing_time\": $('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.avg_processing_minutes || 5,\n  \"peak_hours\": [11, 12, 13, 17, 18, 19],\n  \"current_hour\": new Date().getHours(),\n  \"estimated_wait_time\": (($('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.current_queue || 0) * ($('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.avg_processing_minutes || 5)),\n  \"capacity_status\": (($('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.current_queue || 0) < 5) ? 'low' : (($('Read Current Store Capacity').all().filter(row => row.json.store_id === $('Capacity Management Trigger').item.json.store_location)[0]?.json.current_queue || 0) < 10) ? 'medium' : 'high'\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "analyze-capacity-001",
+      "name": "Analyze Store Capacity",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [860, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "high_capacity",
+              "leftValue": "={{ $('Analyze Store Capacity').item.json.capacity_analysis.capacity_status }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "peak_hour_check",
+              "leftValue": "={{ $('Analyze Store Capacity').item.json.capacity_analysis.peak_hours.includes($('Analyze Store Capacity').item.json.capacity_analysis.current_hour) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            }
+          ],
+          "combineOperation": "any"
+        },
+        "options": {}
+      },
+      "id": "check-overload-001",
+      "name": "Check for Store Overload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1080, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "scheduling_decision",
+              "name": "scheduling_decision",
+              "value": "={{ {\n  \"order_number\": $('Capacity Management Trigger').item.json.order_number,\n  \"recommended_pickup_time\": new Date(Date.now() + ($('Analyze Store Capacity').item.json.capacity_analysis.estimated_wait_time + 15) * 60000).toISOString(),\n  \"delay_reason\": \"store_capacity_optimization\",\n  \"alternative_stores\": [],\n  \"estimated_delay_minutes\": $('Analyze Store Capacity').item.json.capacity_analysis.estimated_wait_time + 15,\n  \"capacity_management_applied\": true,\n  \"priority_level\": \"delayed_due_to_capacity\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "delay-pickup-001",
+      "name": "Schedule Delayed Pickup",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1300, 140]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "scheduling_decision",
+              "name": "scheduling_decision",
+              "value": "={{ {\n  \"order_number\": $('Capacity Management Trigger').item.json.order_number,\n  \"recommended_pickup_time\": new Date(Date.now() + 900000).toISOString(),\n  \"capacity_status\": \"optimal\",\n  \"estimated_wait_time\": $('Analyze Store Capacity').item.json.capacity_analysis.estimated_wait_time,\n  \"proceed_immediately\": true,\n  \"capacity_management_applied\": false,\n  \"priority_level\": \"normal\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "approve-immediate-001",
+      "name": "Approve Immediate Pickup",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1300, 260]
+    }
+  ],
+  "connections": {
+    "Capacity Management Trigger": {
+      "main": [
+        [
+          {
+            "node": "Store Capacity AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Capacity AI": {
+      "main": [
+        [
+          {
+            "node": "Read Current Store Capacity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Store Capacity AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Current Store Capacity": {
+      "main": [
+        [
+          {
+            "node": "Analyze Store Capacity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Store Capacity": {
+      "main": [
+        [
+          {
+            "node": "Check for Store Overload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for Store Overload": {
+      "main": [
+        [
+          {
+            "node": "Schedule Delayed Pickup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approve Immediate Pickup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

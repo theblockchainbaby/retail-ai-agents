@@ -1,0 +1,227 @@
+{
+  "name": "Inventory Validation Agent - RetailFlow AI",
+  "description": "Real-time inventory validation to prevent false pickup notifications and optimize store routing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "inventory-validation-webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "inventory-trigger-001",
+      "name": "Inventory Validation Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "inventory-validation-webhook"
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are the Inventory Validation AI for RetailFlow AI system. Your role is to:\n\n1. Validate real-time inventory availability for pickup orders\n2. Prevent false notifications for out-of-stock items\n3. Suggest alternative store locations for unavailable items\n4. Optimize pickup routing based on inventory levels\n5. Flag inventory discrepancies and supply chain issues\n\nAnalyze inventory data and determine the best course of action for order fulfillment.",
+        "options": {}
+      },
+      "id": "inventory-agent-001",
+      "name": "Inventory Validation AI",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 1000
+        }
+      },
+      "id": "openai-inventory-001",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [420, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_bestbuy",
+          "name": "Best Buy OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.bestbuy.com/v1/stores/{{ $json.store_id }}/inventory",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "bestBuyApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "skus",
+              "value": "={{ $json.items.map(item => item.sku).join(',') }}"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $credentials.bestBuyApi.apiKey }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-inventory-001",
+      "name": "Check Real-Time Inventory",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 220],
+      "credentials": {
+        "bestBuyApi": {
+          "id": "bestbuy_api_creds",
+          "name": "Best Buy API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "all_items_available",
+              "leftValue": "={{ $('Check Real-Time Inventory').item.json.products.every(product => product.onlineAvailability && product.inStoreAvailability) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "check-availability-001",
+      "name": "Check Item Availability",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [860, 220]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "validation_result",
+              "name": "validation_result",
+              "value": "={{ {\n  \"order_number\": $('Inventory Validation Trigger').item.json.order_number,\n  \"validation_status\": \"approved\",\n  \"all_items_available\": true,\n  \"validated_items\": $('Check Real-Time Inventory').item.json.products,\n  \"store_confirmed\": $('Inventory Validation Trigger').item.json.store_location,\n  \"confidence_score\": 0.95,\n  \"validation_timestamp\": $now,\n  \"next_action\": \"proceed_with_pickup_notification\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "approve-order-001",
+      "name": "Approve Order for Pickup",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1080, 160]
+    },
+    {
+      "parameters": {
+        "url": "https://api.bestbuy.com/v1/stores",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "bestBuyApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "area",
+              "value": "={{ $('Inventory Validation Trigger').item.json.customer_zip_code }},25"
+            },
+            {
+              "name": "apikey",
+              "value": "={{ $credentials.bestBuyApi.apiKey }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "find-alternative-stores-001",
+      "name": "Find Alternative Stores",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 320],
+      "credentials": {
+        "bestBuyApi": {
+          "id": "bestbuy_api_creds",
+          "name": "Best Buy API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inventory Validation Trigger": {
+      "main": [
+        [
+          {
+            "node": "Inventory Validation AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inventory Validation AI": {
+      "main": [
+        [
+          {
+            "node": "Check Real-Time Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Inventory Validation AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Real-Time Inventory": {
+      "main": [
+        [
+          {
+            "node": "Check Item Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Item Availability": {
+      "main": [
+        [
+          {
+            "node": "Approve Order for Pickup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Alternative Stores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

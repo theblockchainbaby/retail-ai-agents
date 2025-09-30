@@ -1,0 +1,486 @@
+{
+  "name": "Order Detection Agent - Best Buy AI System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/1 * * * *"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "email-check-trigger",
+      "name": "Check for New Emails",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 50,
+        "filters": {
+          "sender": "noreply@bestbuy.com",
+          "subject": "pickup",
+          "receivedAfter": "={{ new Date(Date.now() - 5*60*1000).toISOString() }}"
+        },
+        "options": {
+          "includeSpamTrash": false
+        }
+      },
+      "id": "gmail-reader",
+      "name": "Read Best Buy Emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [480, 200],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "bestbuy_gmail",
+          "name": "Best Buy Gmail Monitor"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "pickup_subject",
+              "leftValue": "={{ $json.subject }}",
+              "rightValue": "pickup|ready|available",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            },
+            {
+              "id": "pickup_body",
+              "leftValue": "={{ $json.snippet }}",
+              "rightValue": "pickup|ready|available|store",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combineOperation": "any"
+        },
+        "options": {}
+      },
+      "id": "filter-pickup-emails",
+      "name": "Filter Pickup Related Emails",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "options": {
+          "format": "full"
+        }
+      },
+      "id": "get-full-email",
+      "name": "Get Full Email Content",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [960, 200],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "bestbuy_gmail",
+          "name": "Best Buy Gmail Monitor"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are an AI agent specialized in analyzing Best Buy order confirmation emails to detect pickup orders that require immediate store notification.\n\nYour task is to:\n1. Analyze the email content and extract order details\n2. Determine if this is a pickup order requiring urgent action (within 1-2 hours)\n3. Extract key information: order number, customer email, store location, items, pickup timeframe\n4. Assign a confidence score (0.0-1.0) for pickup order detection\n5. Determine urgency level (low, medium, high, critical)\n\nProvide structured JSON output with extracted information and analysis.",
+        "options": {}
+      },
+      "id": "order-analysis-agent",
+      "name": "AI Order Analysis Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [1200, 200]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 1500
+        }
+      },
+      "id": "openai-analyzer",
+      "name": "OpenAI GPT-4 Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [1200, 380],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_bestbuy",
+          "name": "Best Buy OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "parsed_order",
+              "name": "parsed_order",
+              "value": "={{ JSON.parse($('AI Order Analysis Agent').item.json.output || '{}') }}",
+              "type": "object"
+            },
+            {
+              "id": "email_metadata",
+              "name": "email_metadata",
+              "value": "={{ {\n  \"email_id\": $('Get Full Email Content').item.json.id,\n  \"received_date\": $('Get Full Email Content').item.json.internalDate,\n  \"sender\": $('Get Full Email Content').item.json.payload.headers.find(h => h.name === 'From')?.value,\n  \"subject\": $('Get Full Email Content').item.json.payload.headers.find(h => h.name === 'Subject')?.value,\n  \"detection_timestamp\": $now()\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "process-analysis",
+      "name": "Process AI Analysis",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1440, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is_pickup_order",
+              "leftValue": "={{ $('Process AI Analysis').item.json.parsed_order.is_pickup_order }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            },
+            {
+              "id": "confidence_threshold",
+              "leftValue": "={{ $('Process AI Analysis').item.json.parsed_order.confidence_score }}",
+              "rightValue": 0.7,
+              "operator": {
+                "type": "number",
+                "operation": "largerEqual"
+              }
+            }
+          ],
+          "combineOperation": "and"
+        },
+        "options": {}
+      },
+      "id": "validate-pickup-order",
+      "name": "Validate Pickup Order",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1680, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "notification_payload",
+              "name": "notification_payload",
+              "value": "={{ {\n  \"order_number\": $('Process AI Analysis').item.json.parsed_order.order_number,\n  \"customer_email\": $('Process AI Analysis').item.json.parsed_order.customer_email,\n  \"store_location\": $('Process AI Analysis').item.json.parsed_order.store_location,\n  \"pickup_time_requested\": $('Process AI Analysis').item.json.parsed_order.pickup_timeframe,\n  \"items\": $('Process AI Analysis').item.json.parsed_order.items,\n  \"urgency_level\": $('Process AI Analysis').item.json.parsed_order.urgency_level,\n  \"confidence_score\": $('Process AI Analysis').item.json.parsed_order.confidence_score,\n  \"detection_timestamp\": $('Process AI Analysis').item.json.email_metadata.detection_timestamp,\n  \"email_received\": $('Process AI Analysis').item.json.email_metadata.received_date,\n  \"alert_type\": \"automated_pickup_detection\",\n  \"source\": \"order_detection_agent\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "prepare-notifications",
+      "name": "Prepare Notification Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1920, 200]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/store-alert-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Source",
+              "value": "order-detection-agent"
+            }
+          ]
+        },
+        "sendBody": true,
+        "sendQuery": false,
+        "jsonParameters": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Prepare Notification Payload').item.json.notification_payload }}",
+        "options": {}
+      },
+      "id": "trigger-store-alert",
+      "name": "Trigger Store Alert Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2160, 160]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/customer-comm-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Source",
+              "value": "order-detection-agent"
+            }
+          ]
+        },
+        "sendBody": true,
+        "sendQuery": false,
+        "jsonParameters": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Prepare Notification Payload').item.json.notification_payload }}",
+        "options": {}
+      },
+      "id": "trigger-customer-comm",
+      "name": "Trigger Customer Comm Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2160, 240]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "best_buy_order_log",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Prepare Notification Payload').item.json.notification_payload.detection_timestamp }}",
+            "order_number": "={{ $('Prepare Notification Payload').item.json.notification_payload.order_number }}",
+            "customer_email": "={{ $('Prepare Notification Payload').item.json.notification_payload.customer_email }}",
+            "store_location": "={{ $('Prepare Notification Payload').item.json.notification_payload.store_location }}",
+            "pickup_timeframe": "={{ $('Prepare Notification Payload').item.json.notification_payload.pickup_time_requested }}",
+            "urgency_level": "={{ $('Prepare Notification Payload').item.json.notification_payload.urgency_level }}",
+            "confidence_score": "={{ $('Prepare Notification Payload').item.json.notification_payload.confidence_score }}",
+            "items": "={{ JSON.stringify($('Prepare Notification Payload').item.json.notification_payload.items) }}",
+            "email_id": "={{ $('Process AI Analysis').item.json.email_metadata.email_id }}",
+            "email_received": "={{ $('Process AI Analysis').item.json.email_metadata.received_date }}",
+            "alert_type": "automated_pickup_detection",
+            "source": "order_detection_agent",
+            "agents_triggered": "store_alert,customer_comm"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-order-detection",
+      "name": "Log Order Detection",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [2400, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_bestbuy",
+          "name": "Best Buy Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#bestbuy-order-alerts",
+        "text": "📦 **New Pickup Order Detected**\n\n**Order:** {{ $('Prepare Notification Payload').item.json.notification_payload.order_number }}\n**Customer:** {{ $('Prepare Notification Payload').item.json.notification_payload.customer_email }}\n**Store:** {{ $('Prepare Notification Payload').item.json.notification_payload.store_location }}\n**Pickup Time:** {{ $('Prepare Notification Payload').item.json.notification_payload.pickup_time_requested }}\n**Urgency:** {{ $('Prepare Notification Payload').item.json.notification_payload.urgency_level | upper }}\n**Confidence:** {{ ($('Prepare Notification Payload').item.json.notification_payload.confidence_score * 100).toFixed(1) }}%\n\n✅ Store Alert & Customer Communication agents triggered",
+        "otherOptions": {
+          "mrkdwn": true,
+          "username": "Order Detection Bot"
+        },
+        "options": {}
+      },
+      "id": "slack-notification",
+      "name": "Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [2160, 320],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "bestbuy_slack",
+          "name": "Best Buy Slack"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Check for New Emails": {
+      "main": [
+        [
+          {
+            "node": "Read Best Buy Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Best Buy Emails": {
+      "main": [
+        [
+          {
+            "node": "Filter Pickup Related Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Pickup Related Emails": {
+      "main": [
+        [
+          {
+            "node": "Get Full Email Content",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Get Full Email Content": {
+      "main": [
+        [
+          {
+            "node": "AI Order Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Order Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "Process AI Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4 Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Order Analysis Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process AI Analysis": {
+      "main": [
+        [
+          {
+            "node": "Validate Pickup Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Pickup Order": {
+      "main": [
+        [
+          {
+            "node": "Prepare Notification Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prepare Notification Payload": {
+      "main": [
+        [
+          {
+            "node": "Trigger Store Alert Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trigger Customer Comm Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Order Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-01-15T10:00:00.000Z",
+      "updatedAt": "2025-01-15T10:00:00.000Z",
+      "id": "best-buy-automation",
+      "name": "Best Buy Automation"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "order-detection-v1"
+}

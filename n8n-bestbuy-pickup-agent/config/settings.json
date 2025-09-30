@@ -1,0 +1,18 @@
+{
+  "logging": {
+    "level": "info",
+    "enabled": true
+  },
+  "execution": {
+    "mode": "queue",
+    "timeout": 300
+  },
+  "webhook": {
+    "enabled": true,
+    "port": 5678
+  },
+  "security": {
+    "apiKey": "your_api_key_here",
+    "allowCors": true
+  }
+}

@@ -1,0 +1,485 @@
+{
+  "name": "Store Alert Dispatcher - Best Buy AI System",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "store-alert-webhook",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "store-alert-webhook",
+      "name": "Store Alert Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "store-alert-incoming"
+    },
+    {
+      "parameters": {
+        "systemMessage": "You are the Store Alert Dispatcher AI for Best Buy's pickup notification system. Your role is to:\n\n1. Analyze incoming pickup order data and determine optimal notification strategy\n2. Identify the appropriate store team members to alert based on order details and urgency\n3. Select the best communication channels (email, SMS, POS alert, Slack) based on priority level\n4. Generate contextual alert messages with specific preparation instructions\n5. Recommend escalation procedures for high-priority or time-sensitive orders\n\nProvide structured recommendations for multi-channel store notifications that ensure pickup orders are processed efficiently.",
+        "options": {}
+      },
+      "id": "store-alert-agent",
+      "name": "Store Alert Strategy Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4",
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 1200
+        }
+      },
+      "id": "openai-store-alert",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmOpenAi",
+      "typeVersion": 1,
+      "position": [480, 480],
+      "credentials": {
+        "openAiApi": {
+          "id": "openai_bestbuy",
+          "name": "Best Buy OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.bestbuy.com/v1/stores(area({{ $json.store_location }},25))?format=json&show=storeId,name,phone,address&apikey={{ $vars.BESTBUY_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "get-store-details",
+      "name": "Get Store Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [720, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "alert_strategy",
+              "name": "alert_strategy",
+              "value": "={{ JSON.parse($('Store Alert Strategy Agent').item.json.output || '{}') }}",
+              "type": "object"
+            },
+            {
+              "id": "store_info",
+              "name": "store_info",
+              "value": "={{ $('Get Store Details').item.json.stores?.[0] || {} }}",
+              "type": "object"
+            },
+            {
+              "id": "order_data",
+              "name": "order_data",
+              "value": "={{ {\n  \"order_number\": $json.order_number,\n  \"customer_email\": $json.customer_email,\n  \"store_location\": $json.store_location,\n  \"pickup_time_requested\": $json.pickup_time_requested,\n  \"items\": $json.items,\n  \"urgency_level\": $json.urgency_level,\n  \"confidence_score\": $json.confidence_score,\n  \"source\": $json.source\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "process-alert-data",
+      "name": "Process Alert Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "high_priority",
+              "leftValue": "={{ $('Process Alert Data').item.json.order_data.urgency_level }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "critical_priority",
+              "leftValue": "={{ $('Process Alert Data').item.json.order_data.urgency_level }}",
+              "rightValue": "critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combineOperation": "any"
+        },
+        "options": {}
+      },
+      "id": "check-priority-level",
+      "name": "Check Priority Level",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [960, 300]
+    },
+    {
+      "parameters": {
+        "to": "store-manager-{{ $('Process Alert Data').item.json.store_info.storeId }}@bestbuy.com,pickup-team-{{ $('Process Alert Data').item.json.store_info.storeId }}@bestbuy.com",
+        "subject": "🚨 URGENT: High Priority Pickup Order - {{ $('Process Alert Data').item.json.order_data.order_number }}",
+        "message": "HIGH PRIORITY PICKUP ALERT\n\n📦 **Order Number:** {{ $('Process Alert Data').item.json.order_data.order_number }}\n👤 **Customer:** {{ $('Process Alert Data').item.json.order_data.customer_email }}\n🏪 **Store:** {{ $('Process Alert Data').item.json.store_info.name }}\n⏰ **Pickup Time:** {{ $('Process Alert Data').item.json.order_data.pickup_time_requested }}\n🚨 **Urgency:** {{ $('Process Alert Data').item.json.order_data.urgency_level | upper }}\n📊 **Confidence:** {{ ($('Process Alert Data').item.json.order_data.confidence_score * 100).toFixed(1) }}%\n\n📋 **Items to Prepare:**\n{{ $('Process Alert Data').item.json.order_data.items.map(item => '• ' + item.name + ' (SKU: ' + item.sku + ')').join('\\n') }}\n\n🔧 **Recommended Actions:**\n{{ $('Process Alert Data').item.json.alert_strategy.preparation_instructions.join('\\n• ') }}\n\n📞 **Store Contact:** {{ $('Process Alert Data').item.json.store_info.phone }}\n📍 **Address:** {{ $('Process Alert Data').item.json.store_info.address.street }}, {{ $('Process Alert Data').item.json.store_info.address.city }}\n\n⚡ **IMMEDIATE ACTION REQUIRED** - Please begin order preparation immediately.\n\nTimestamp: {{ $now() }}",
+        "options": {
+          "priority": "high"
+        }
+      },
+      "id": "send-urgent-email",
+      "name": "Send Urgent Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1200, 220],
+      "credentials": {
+        "smtp": {
+          "id": "bestbuy_store_smtp",
+          "name": "Best Buy Store SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "to": "+1{{ $('Process Alert Data').item.json.store_info.phone.replace(/[^0-9]/g, '') }}",
+        "message": "🚨 URGENT PICKUP ALERT\nOrder: {{ $('Process Alert Data').item.json.order_data.order_number }}\nCustomer: {{ $('Process Alert Data').item.json.order_data.customer_email }}\nPickup: {{ $('Process Alert Data').item.json.order_data.pickup_time_requested }}\nPriority: {{ $('Process Alert Data').item.json.order_data.urgency_level | upper }}\n\nIMMEDIATE PREPARATION REQUIRED\nCheck email for details.",
+        "options": {}
+      },
+      "id": "send-urgent-sms",
+      "name": "Send Urgent SMS Alert",
+      "type": "n8n-nodes-base.sms",
+      "typeVersion": 1,
+      "position": [1200, 300],
+      "credentials": {
+        "smsApi": {
+          "id": "bestbuy_sms",
+          "name": "Best Buy SMS Service"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#store-{{ $('Process Alert Data').item.json.store_info.storeId }}-pickup",
+        "text": "🚨 **URGENT PICKUP ALERT** 🚨\n\n**Order:** {{ $('Process Alert Data').item.json.order_data.order_number }}\n**Customer:** {{ $('Process Alert Data').item.json.order_data.customer_email }}\n**Pickup Time:** {{ $('Process Alert Data').item.json.order_data.pickup_time_requested }}\n**Priority:** {{ $('Process Alert Data').item.json.order_data.urgency_level | upper }}\n**Confidence:** {{ ($('Process Alert Data').item.json.order_data.confidence_score * 100).toFixed(1) }}%\n\n**Items to Prepare:**\n{{ $('Process Alert Data').item.json.order_data.items.map(item => '• ' + item.name + ' (SKU: ' + item.sku + ')').join('\\n') }}\n\n**Action Items:**\n{{ $('Process Alert Data').item.json.alert_strategy.preparation_instructions.map(inst => '✅ ' + inst).join('\\n') }}\n\n@channel **IMMEDIATE ACTION REQUIRED**",
+        "otherOptions": {
+          "mrkdwn": true,
+          "username": "Pickup Alert Bot"
+        },
+        "options": {}
+      },
+      "id": "send-urgent-slack",
+      "name": "Send Urgent Slack Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1200, 380],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "bestbuy_slack",
+          "name": "Best Buy Slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.BESTBUY_POS_API_URL }}/store/{{ $('Process Alert Data').item.json.store_info.storeId }}/pickup-alerts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $vars.BESTBUY_POS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "jsonParameters": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"order_number\": $('Process Alert Data').item.json.order_data.order_number,\n  \"customer_email\": $('Process Alert Data').item.json.order_data.customer_email,\n  \"pickup_time\": $('Process Alert Data').item.json.order_data.pickup_time_requested,\n  \"priority_level\": $('Process Alert Data').item.json.order_data.urgency_level,\n  \"alert_type\": \"urgent_pickup\",\n  \"items\": $('Process Alert Data').item.json.order_data.items,\n  \"instructions\": $('Process Alert Data').item.json.alert_strategy.preparation_instructions,\n  \"timestamp\": $now()\n} }}",
+        "options": {}
+      },
+      "id": "send-pos-alert",
+      "name": "Send POS System Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1200, 460]
+    },
+    {
+      "parameters": {
+        "to": "pickup-team-{{ $('Process Alert Data').item.json.store_info.storeId }}@bestbuy.com",
+        "subject": "📦 Standard Pickup Order Notification - {{ $('Process Alert Data').item.json.order_data.order_number }}",
+        "message": "PICKUP ORDER NOTIFICATION\n\n📦 **Order Number:** {{ $('Process Alert Data').item.json.order_data.order_number }}\n👤 **Customer:** {{ $('Process Alert Data').item.json.order_data.customer_email }}\n🏪 **Store:** {{ $('Process Alert Data').item.json.store_info.name }}\n⏰ **Pickup Time:** {{ $('Process Alert Data').item.json.order_data.pickup_time_requested }}\n📊 **Confidence:** {{ ($('Process Alert Data').item.json.order_data.confidence_score * 100).toFixed(1) }}%\n\n📋 **Items to Prepare:**\n{{ $('Process Alert Data').item.json.order_data.items.map(item => '• ' + item.name + ' (SKU: ' + item.sku + ')').join('\\n') }}\n\n🔧 **Preparation Instructions:**\n{{ $('Process Alert Data').item.json.alert_strategy.preparation_instructions.join('\\n• ') }}\n\n📞 **Store Contact:** {{ $('Process Alert Data').item.json.store_info.phone }}\n📍 **Address:** {{ $('Process Alert Data').item.json.store_info.address.street }}, {{ $('Process Alert Data').item.json.store_info.address.city }}\n\nPlease prepare this order at your earliest convenience.\n\nTimestamp: {{ $now() }}",
+        "options": {}
+      },
+      "id": "send-standard-email",
+      "name": "Send Standard Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1200, 580],
+      "credentials": {
+        "smtp": {
+          "id": "bestbuy_store_smtp",
+          "name": "Best Buy Store SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "best_buy_alert_log",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now() }}",
+            "order_number": "={{ $('Process Alert Data').item.json.order_data.order_number }}",
+            "customer_email": "={{ $('Process Alert Data').item.json.order_data.customer_email }}",
+            "store_id": "={{ $('Process Alert Data').item.json.store_info.storeId }}",
+            "store_name": "={{ $('Process Alert Data').item.json.store_info.name }}",
+            "priority_level": "={{ $('Process Alert Data').item.json.order_data.urgency_level }}",
+            "confidence_score": "={{ $('Process Alert Data').item.json.order_data.confidence_score }}",
+            "pickup_time_requested": "={{ $('Process Alert Data').item.json.order_data.pickup_time_requested }}",
+            "alert_channels": "={{ $('Check Priority Level').item.json ? 'email,sms,slack,pos' : 'email' }}",
+            "items": "={{ JSON.stringify($('Process Alert Data').item.json.order_data.items) }}",
+            "preparation_instructions": "={{ JSON.stringify($('Process Alert Data').item.json.alert_strategy.preparation_instructions) }}",
+            "source": "={{ $('Process Alert Data').item.json.order_data.source }}",
+            "agent": "store_alert_dispatcher"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-alert-dispatch",
+      "name": "Log Alert Dispatch",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [1440, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "google_sheets_bestbuy",
+          "name": "Best Buy Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"status\": \"success\",\n  \"message\": \"Store alerts dispatched successfully\",\n  \"order_number\": $('Process Alert Data').item.json.order_data.order_number,\n  \"store_id\": $('Process Alert Data').item.json.store_info.storeId,\n  \"priority_level\": $('Process Alert Data').item.json.order_data.urgency_level,\n  \"channels_used\": $('Check Priority Level').item.json ? ['email', 'sms', 'slack', 'pos'] : ['email'],\n  \"confidence_score\": $('Process Alert Data').item.json.order_data.confidence_score,\n  \"timestamp\": $now()\n} }}",
+        "options": {}
+      },
+      "id": "alert-response",
+      "name": "Alert Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1680, 400]
+    }
+  ],
+  "connections": {
+    "Store Alert Webhook": {
+      "main": [
+        [
+          {
+            "node": "Store Alert Strategy Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Store Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Alert Strategy Agent": {
+      "main": [
+        [
+          {
+            "node": "Process Alert Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Store Alert Strategy Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Store Details": {
+      "main": [
+        [
+          {
+            "node": "Process Alert Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Alert Data": {
+      "main": [
+        [
+          {
+            "node": "Check Priority Level",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Priority Level": {
+      "main": [
+        [
+          {
+            "node": "Send Urgent Email Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Urgent SMS Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Urgent Slack Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send POS System Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Standard Email Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Email Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Alert Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent SMS Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Alert Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Urgent Slack Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Alert Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send POS System Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Alert Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Standard Email Alert": {
+      "main": [
+        [
+          {
+            "node": "Log Alert Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Alert Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Alert Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-01-15T10:00:00.000Z",
+      "updatedAt": "2025-01-15T10:00:00.000Z",
+      "id": "best-buy-automation",
+      "name": "Best Buy Automation"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "store-alert-dispatcher-v1"
+}

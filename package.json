@@ -1,0 +1,68 @@
+{
+  "name": "retailflow-ai",
+  "version": "2.0.0",
+  "description": "Comprehensive AI-powered retail pickup notification system with 7 intelligent agents",
+  "main": "index.js",
+  "scripts": {
+    "deploy": "./deploy.sh",
+    "test": "echo \"Testing RetailFlow AI workflows\" && exit 0",
+    "start": "echo \"RetailFlow AI is running in n8n\" && exit 0"
+  },
+  "keywords": [
+    "ai",
+    "retail",
+    "pickup",
+    "notification",
+    "automation",
+    "n8n",
+    "best-buy",
+    "inventory",
+    "analytics",
+    "customer-service"
+  ],
+  "workflows": {
+    "master-coordination": "./workflows/master-coordination-workflow.json",
+    "order-detection": "./workflows/order-detection-agent.json",
+    "store-alert": "./workflows/store-alert-dispatcher-agent.json",
+    "customer-communication": "./workflows/customer-communication-agent.json",
+    "inventory-validation": "./workflows/inventory-validation-agent.json",
+    "capacity-management": "./workflows/store-capacity-management-agent.json",
+    "analytics-optimization": "./workflows/analytics-optimization-agent.json"
+  },
+  "agents": {
+    "total_count": 7,
+    "core_agents": [
+      "Master Coordination Hub",
+      "Order Detection Agent",
+      "Store Alert Dispatcher",
+      "Customer Communication Agent"
+    ],
+    "enhancement_agents": [
+      "Inventory Validation Agent",
+      "Store Capacity Management Agent",
+      "Analytics & Optimization Agent"
+    ]
+  },
+  "features": {
+    "real_time_processing": true,
+    "multi_channel_alerts": true,
+    "inventory_validation": true,
+    "capacity_management": true,
+    "business_analytics": true,
+    "predictive_insights": true,
+    "auto_optimization": true
+  },
+  "author": "RetailFlow AI Team",
+  "license": "MIT",
+  "dependencies": {
+    "n8n": "^1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/retailflow-ai/pickup-notification-system"
+  },
+  "bugs": {
+    "url": "https://github.com/retailflow-ai/pickup-notification-system/issues"
+  },
+  "homepage": "https://github.com/retailflow-ai/pickup-notification-system#readme"
+}

@@ -1,0 +1,865 @@
+{
+  "name": "Master Coordination Hub - RetailFlow AI Agent System v2.0",
+  "description": "Enhanced master coordination system with advanced monitoring, load balancing, and intelligent routing for retail pickup notifications",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/2 * * * *"
+            }
+          ]
+        },
+        "options": {
+          "timezone": "America/New_York"
+        }
+      },
+      "id": "enhanced-health-monitor-001",
+      "name": "Enhanced System Health Monitor",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 160]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */6 * * *"
+            }
+          ]
+        },
+        "options": {
+          "timezone": "America/New_York"
+        }
+      },
+      "id": "performance-analytics-trigger",
+      "name": "Performance Analytics Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 320]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "manual-order-trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "manual-trigger-001",
+      "name": "Manual Order Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 400],
+      "webhookId": "manual-retailflow-order"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "system-status-webhook",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "status-webhook-001",
+      "name": "System Status Updates",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 600],
+      "webhookId": "system-status-updates"
+    },
+    {
+      "parameters": {
+        "agent": "toolsAgent",
+        "text": "You are the Master Coordination AI for RetailFlow AI system. Your role is to:\\n\\n1. Monitor system health across all 7 AI agents\\n2. Coordinate workflow execution between agents\\n3. Handle escalations and exceptions\\n4. Provide system analytics and recommendations\\n5. Manage load balancing and performance optimization\\n6. Trigger inventory validation and capacity management\\n7. Coordinate with analytics agent for optimization insights\\n\\nAnalyze the incoming order data: {{ JSON.stringify($json, null, 2) }}\\n\\nDetermine the appropriate actions for system coordination, monitoring, and optimization based on this order information.",
+        "options": {}
+      },
+      "id": "master-agent-001",
+      "name": "Master Coordination Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1,
+      "position": [480, 400]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 1500
+        }
+      },
+      "id": "openai-master-001",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [480, 580],
+      "credentials": {
+        "openAiApi": {
+          "id": "RetailFlow_AI_OpenAI",
+          "name": "RetailFlow AI OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "17QXKZqvi76_Io4Yss6boyV1w88j8x-lJl4uJ2Ke3BKw",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "options": {
+          "range": "A1:Z1000"
+        }
+      },
+      "id": "read-order-log-001",
+      "name": "Read Order Logs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [480, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "RetailFlow_AI_Sheets_Logger",
+          "name": "RetailFlow AI Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1ob_UX2ViqQxhns-Add6_McXuowdJu_9_me0uGUmDu3c",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "options": {
+          "range": "A1:Z1000"
+        }
+      },
+      "id": "read-alert-log-001",
+      "name": "Read Alert Logs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [700, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "RetailFlow_AI_Sheets_Logger",
+          "name": "RetailFlow AI Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "1aO_Md71bctwm0_GnX76PeaCkOw6kgWEsOEgGZ_bwmFI",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "options": {
+          "range": "A1:Z1000"
+        }
+      },
+      "id": "read-comm-log-001",
+      "name": "Read Communication Logs",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [920, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "RetailFlow_AI_Sheets_Logger",
+          "name": "RetailFlow AI Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "system_health",
+              "name": "system_health",
+              "value": "={{ {\n  \"order_detection\": {\n    \"total_orders\": $('Read Order Logs').all().length,\n    \"recent_orders\": $('Read Order Logs').all().filter(item => new Date(item.json.timestamp) > new Date(Date.now() - 24*60*60*1000)).length,\n    \"avg_confidence\": $('Read Order Logs').all().reduce((sum, item) => sum + parseFloat(item.json.confidence_score || 0), 0) / $('Read Order Logs').all().length\n  },\n  \"alert_dispatch\": {\n    \"total_alerts\": $('Read Alert Logs').all().length,\n    \"recent_alerts\": $('Read Alert Logs').all().filter(item => new Date(item.json.timestamp) > new Date(Date.now() - 24*60*60*1000)).length,\n    \"high_priority_percentage\": ($('Read Alert Logs').all().filter(item => item.json.priority_level === 'high').length / $('Read Alert Logs').all().length) * 100\n  },\n  \"customer_communication\": {\n    \"total_communications\": $('Read Communication Logs').all().length,\n    \"recent_communications\": $('Read Communication Logs').all().filter(item => new Date(item.json.timestamp) > new Date(Date.now() - 24*60*60*1000)).length,\n    \"immediate_comm_percentage\": ($('Read Communication Logs').all().filter(item => item.json.communication_type === 'immediate').length / $('Read Communication Logs').all().length) * 100\n  },\n  \"overall_status\": \"operational\",\n  \"last_health_check\": $now(),\n  \"agents_monitored\": 7\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "analyze-health-001",
+      "name": "Analyze System Health",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1140, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "manual_trigger_check",
+              "leftValue": "={{ $('Manual Order Trigger').item ? 'manual' : 'auto' }}",
+              "rightValue": "manual",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-type-001",
+      "name": "Check Trigger Type",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [700, 400]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "manual_order_payload",
+              "name": "manual_order_payload",
+              "value": "={{ {\n  \"order_number\": $json.order_number || 'RF-' + Math.random().toString(36).substr(2, 9).toUpperCase(),\n  \"customer_email\": $json.customer_email || 'yorksims@gmail.com',\n  \"store_location\": $json.store_location || 'RetailFlow Store #001',\n  \"pickup_time_requested\": $json.pickup_time_requested || 'within 1 hour',\n  \"items\": $json.items || [{\"sku\": \"RF001\", \"name\": \"Sample Product\", \"quantity\": 1}],\n  \"urgency_level\": $json.urgency_level || 'high',\n  \"confidence_score\": 1.0,\n  \"detection_timestamp\": $now(),\n  \"alert_type\": \"manual_override_pickup\",\n  \"source\": \"manual_trigger\"\n} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "process-manual-001",
+      "name": "Process Manual Order",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [920, 340]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/inventory-validation-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "order_number",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.order_number }}"
+            },
+            {
+              "name": "store_id",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.store_location }}"
+            },
+            {
+              "name": "items",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.items }}"
+            },
+            {
+              "name": "source",
+              "value": "master_coordination"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-inventory-validation-001",
+      "name": "Trigger Inventory Validation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 280]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/capacity-management-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "order_number",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.order_number }}"
+            },
+            {
+              "name": "store_location",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.store_location }}"
+            },
+            {
+              "name": "urgency_level",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.urgency_level }}"
+            },
+            {
+              "name": "source",
+              "value": "master_coordination"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-capacity-management-001",
+      "name": "Trigger Capacity Management",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 340]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/store-alert-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "order_number",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.order_number }}"
+            },
+            {
+              "name": "customer_email",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.customer_email }}"
+            },
+            {
+              "name": "store_location",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.store_location }}"
+            },
+            {
+              "name": "pickup_time_requested",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.pickup_time_requested }}"
+            },
+            {
+              "name": "items",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.items }}"
+            },
+            {
+              "name": "urgency_level",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.urgency_level }}"
+            },
+            {
+              "name": "confidence_score",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.confidence_score }}"
+            },
+            {
+              "name": "source",
+              "value": "manual_coordination"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-store-alert-001",
+      "name": "Trigger Store Alert Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 400]
+    },
+    {
+      "parameters": {
+        "url": "{{ $vars.N8N_WEBHOOK_URL }}/webhook/customer-comm-webhook",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "order_number",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.order_number }}"
+            },
+            {
+              "name": "customer_email",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.customer_email }}"
+            },
+            {
+              "name": "store_location",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.store_location }}"
+            },
+            {
+              "name": "pickup_time_requested",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.pickup_time_requested }}"
+            },
+            {
+              "name": "items",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.items }}"
+            },
+            {
+              "name": "urgency_level",
+              "value": "={{ $('Process Manual Order').item.json.manual_order_payload.urgency_level }}"
+            },
+            {
+              "name": "source",
+              "value": "manual_coordination"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-customer-comm-001",
+      "name": "Trigger Customer Comm Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 480]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "system_issues",
+              "leftValue": "={{ $('Analyze System Health').item.json.system_health.order_detection.recent_orders }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "smaller"
+              }
+            },
+            {
+              "id": "low_confidence",
+              "leftValue": "={{ $('Analyze System Health').item.json.system_health.order_detection.avg_confidence }}",
+              "rightValue": 0.7,
+              "operator": {
+                "type": "number",
+                "operation": "smaller"
+              }
+            }
+          ],
+          "combineOperation": "any"
+        },
+        "options": {}
+      },
+      "id": "health-issues-001",
+      "name": "Check for System Issues",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1360, 200]
+    },
+    {
+      "parameters": {
+        "to": "yorksims@gmail.com,admin@retailflowai.com",
+        "subject": "🚨 RetailFlow AI System Alert - Health Check Issues",
+        "message": "RETAILFLOW AI SYSTEM HEALTH ALERT\n\nThe RetailFlow AI system has detected potential issues:\n\n📊 **System Metrics (Last 24 Hours):**\n• Order Detection: {{ $('Analyze System Health').item.json.system_health.order_detection.recent_orders }} orders detected\n• Alert Dispatch: {{ $('Analyze System Health').item.json.system_health.alert_dispatch.recent_alerts }} alerts sent\n• Customer Communication: {{ $('Analyze System Health').item.json.system_health.customer_communication.recent_communications }} communications sent\n• Total Agents Monitored: {{ $('Analyze System Health').item.json.system_health.agents_monitored }}\n\n⚠️ **Potential Issues:**\n• Average Confidence Score: {{ ($('Analyze System Health').item.json.system_health.order_detection.avg_confidence * 100).toFixed(1) }}%\n• High Priority Alert Rate: {{ $('Analyze System Health').item.json.system_health.alert_dispatch.high_priority_percentage.toFixed(1) }}%\n• Immediate Communication Rate: {{ $('Analyze System Health').item.json.system_health.customer_communication.immediate_comm_percentage.toFixed(1) }}%\n\n🔧 **Recommended Actions:**\n{{ $('Master Coordination Agent').item.json.output || 'System analysis in progress' }}\n\nPlease review system logs and consider manual intervention if necessary.\n\nDashboard: {{ $vars.N8N_WEBHOOK_URL }}/webhook/system-status-webhook\n\nTimestamp: {{ $('Analyze System Health').item.json.system_health.last_health_check }}",
+        "options": {
+          "priority": "high"
+        }
+      },
+      "id": "alert-admins-001",
+      "name": "Alert System Administrators",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1580, 140],
+      "credentials": {
+        "smtp": {
+          "id": "RetailFlow_AI_Admin_SMTP",
+          "name": "RetailFlow AI Admin SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#retailflow-ai-system",
+        "text": "📊 **RetailFlow AI System Status Update**\n\n**Overall Status:** {{ $('Analyze System Health').item.json.system_health.overall_status | upper }}\n**Agents Monitored:** {{ $('Analyze System Health').item.json.system_health.agents_monitored }}/7\n\n**24-Hour Metrics:**\n• 🔍 Orders Detected: {{ $('Analyze System Health').item.json.system_health.order_detection.recent_orders }}\n• 🚨 Alerts Sent: {{ $('Analyze System Health').item.json.system_health.alert_dispatch.recent_alerts }}\n• 📧 Customer Communications: {{ $('Analyze System Health').item.json.system_health.customer_communication.recent_communications }}\n\n**Performance:**\n• Average Detection Confidence: {{ ($('Analyze System Health').item.json.system_health.order_detection.avg_confidence * 100).toFixed(1) }}%\n• High Priority Rate: {{ $('Analyze System Health').item.json.system_health.alert_dispatch.high_priority_percentage.toFixed(1) }}%\n\nLast Check: {{ $('Analyze System Health').item.json.system_health.last_health_check }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "username": "RetailFlow AI Monitor"
+        },
+        "options": {}
+      },
+      "id": "slack-status-001",
+      "name": "Send Status to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1580, 260],
+      "credentials": {
+        "slackOAuth2Api": {
+          "id": "RetailFlow_AI_Slack",
+          "name": "RetailFlow AI Slack"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendRow",
+        "documentId": {
+          "__rl": true,
+          "value": "1xME6v32k3SgckJPpQn37JqHAq5gWRQ0vRlGUC6mB3CM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Analyze System Health').item.json.system_health.last_health_check }}",
+            "total_orders_detected": "={{ $('Analyze System Health').item.json.system_health.order_detection.total_orders }}",
+            "recent_orders_24h": "={{ $('Analyze System Health').item.json.system_health.order_detection.recent_orders }}",
+            "avg_confidence_score": "={{ $('Analyze System Health').item.json.system_health.order_detection.avg_confidence }}",
+            "total_alerts_sent": "={{ $('Analyze System Health').item.json.system_health.alert_dispatch.total_alerts }}",
+            "recent_alerts_24h": "={{ $('Analyze System Health').item.json.system_health.alert_dispatch.recent_alerts }}",
+            "high_priority_percentage": "={{ $('Analyze System Health').item.json.system_health.alert_dispatch.high_priority_percentage }}",
+            "total_customer_communications": "={{ $('Analyze System Health').item.json.system_health.customer_communication.total_communications }}",
+            "recent_communications_24h": "={{ $('Analyze System Health').item.json.system_health.customer_communication.recent_communications }}",
+            "immediate_comm_percentage": "={{ $('Analyze System Health').item.json.system_health.customer_communication.immediate_comm_percentage }}",
+            "overall_status": "={{ $('Analyze System Health').item.json.system_health.overall_status }}",
+            "agents_monitored": "={{ $('Analyze System Health').item.json.system_health.agents_monitored }}",
+            "issues_detected": "={{ $('Check for System Issues').item.json ? 'yes' : 'no' }}",
+            "manual_trigger_used": "={{ $('Check Trigger Type').item.json ? 'yes' : 'no' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "log-system-health-001",
+      "name": "Log System Health",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [1800, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "RetailFlow_AI_Sheets_Logger",
+          "name": "RetailFlow AI Sheets Logger"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"status\": \"success\",\n  \"message\": \"RetailFlow AI Master coordination executed successfully\",\n  \"trigger_type\": $('Check Trigger Type').item.json ? 'manual' : 'scheduled',\n  \"system_health\": $('Analyze System Health').item.json.system_health,\n  \"actions_taken\": {\n    \"health_monitoring\": true,\n    \"manual_order_processed\": $('Check Trigger Type').item.json ? true : false,\n    \"agents_triggered\": $('Check Trigger Type').item.json ? ['inventory_validation', 'capacity_management', 'store_alert', 'customer_comm'] : [],\n    \"admin_notification\": $('Check for System Issues').item.json ? true : false\n  },\n  \"agents_coordinated\": 7,\n  \"system_name\": \"RetailFlow AI\",\n  \"customer_email\": \"yorksims@gmail.com\",\n  \"timestamp\": $now()\n} }}",
+        "options": {}
+      },
+      "id": "master-response-001",
+      "name": "Master Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2020, 400]
+    }
+  ],
+  "connections": {
+    "Enhanced System Health Monitor": {
+      "main": [
+        [
+          {
+            "node": "Read Order Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Performance Analytics Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Order Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Order Trigger": {
+      "main": [
+        [
+          {
+            "node": "Master Coordination Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "System Status Updates": {
+      "main": [
+        [
+          {
+            "node": "Master Coordination Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Master Coordination Agent": {
+      "main": [
+        [
+          {
+            "node": "Check Trigger Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Master Coordination Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Order Logs": {
+      "main": [
+        [
+          {
+            "node": "Read Alert Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Alert Logs": {
+      "main": [
+        [
+          {
+            "node": "Read Communication Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Communication Logs": {
+      "main": [
+        [
+          {
+            "node": "Analyze System Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze System Health": {
+      "main": [
+        [
+          {
+            "node": "Check for System Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Trigger Type": {
+      "main": [
+        [
+          {
+            "node": "Process Manual Order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Manual Order": {
+      "main": [
+        [
+          {
+            "node": "Trigger Inventory Validation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trigger Capacity Management",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trigger Store Alert Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trigger Customer Comm Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Inventory Validation": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Capacity Management": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Store Alert Agent": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Customer Comm Agent": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for System Issues": {
+      "main": [
+        [
+          {
+            "node": "Alert System Administrators",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Status to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert System Administrators": {
+      "main": [
+        [
+          {
+            "node": "Log System Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Status to Slack": {
+      "main": [
+        [
+          {
+            "node": "Log System Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log System Health": {
+      "main": [
+        [
+          {
+            "node": "Master Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-01-15T10:00:00.000Z",
+      "updatedAt": "2025-01-15T10:00:00.000Z",
+      "id": "retailflow-ai-automation",
+      "name": "RetailFlow AI Automation"
+    }
+  ],
+  "triggerCount": 4,
+  "updatedAt": "2025-01-15T10:00:00.000Z",
+  "versionId": "master-coordination-v2"
+}

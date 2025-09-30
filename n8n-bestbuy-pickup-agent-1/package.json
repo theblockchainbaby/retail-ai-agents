@@ -1,0 +1,22 @@
+{
+  "name": "n8n-bestbuy-pickup-agent",
+  "version": "1.0.0",
+  "description": "An AI agent system to address Best Buy's pickup notification lag issue.",
+  "main": "index.js",
+  "scripts": {
+    "start": "n8n start",
+    "build": "n8n build"
+  },
+  "dependencies": {
+    "n8n": "^0.200.0",
+    "axios": "^0.21.1",
+    "nodemailer": "^6.4.11",
+    "twilio": "^3.66.0"
+  },
+  "devDependencies": {
+    "eslint": "^7.32.0",
+    "prettier": "^2.5.1"
+  },
+  "author": "Your Name",
+  "license": "MIT"
+}

@@ -1,0 +1,236 @@
+{
+  "name": "DualPay – Voice Agent Tools (Hours, Availability, Booking, Summary)",
+  "nodes": [
+    {
+      "parameters": { "path": "dualpay/voice-tool", "methods": ["POST"] },
+      "id": "WebhookTools",
+      "name": "Webhook: /dualpay/voice-tool",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [-200, 260]
+    },
+    {
+      "parameters": {
+        "functionCode": "/* Expect JSON like:\n{\n  \"action\": \"check_hours\" | \"check_availability\" | \"book_appointment\",\n  \"caller_phone\": \"+15551234567\",\n  \"requested_start\": \"2025-10-01T15:00:00-07:00\", // optional\n  \"requested_end\":   \"2025-10-01T15:30:00-07:00\",  // optional\n  \"patient_name\": \"John Doe\",                      // optional\n  \"notes\": \"tooth pain\"\n}\n*/\nconst b = $json;\nconst action = String(b.action||'').toLowerCase();\nreturn [{\n  action,\n  caller_phone: b.caller_phone||'',\n  requested_start: b.requested_start||'',\n  requested_end: b.requested_end||'',\n  patient_name: b.patient_name||'',\n  notes: b.notes||'',\n  nowIso: new Date().toISOString()\n}];"
+      },
+      "id": "Parse",
+      "name": "Parse Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [40, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            { "value1": "={{$json.action}}", "operation": "isEqual", "value2": "check_hours" },
+            { "value1": "={{$json.action}}", "operation": "isEqual", "value2": "check_availability" },
+            { "value1": "={{$json.action}}", "operation": "isEqual", "value2": "book_appointment" }
+          ]
+        },
+        "combineOperation": "any"
+      },
+      "id": "IfAction",
+      "name": "Route by Action",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [300, 260]
+    },
+    {
+      "parameters": {
+        "functionCode": "// BUSINESS HOURS (example): Mon–Fri 9:00–17:00 America/Los_Angeles\nconst tz = $env.BIZ_TZ || 'America/Los_Angeles';\nconst startHour = Number($env.BIZ_OPEN_HOUR || 9);\nconst endHour = Number($env.BIZ_CLOSE_HOUR || 17);\nconst closedDays = ($env.BIZ_CLOSED_DAYS || '0,6').split(',').map(Number); // 0=Sun..6=Sat\n\nconst now = new Date();\nconst day = now.toLocaleString('en-US', { timeZone: tz, weekday: 'short' });\nconst dow = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(day);\nconst hour = Number(new Date(now.toLocaleString('en-US', { timeZone: tz })).getHours());\nconst open = !closedDays.includes(dow) && hour >= startHour && hour < endHour;\n\nconst speak = open\n  ? 'Yes, we are open now. Would you like me to check today\\'s availability or book a time?'\n  : 'We\\'re currently closed. I can take your details and schedule the next available slot. Would you like me to find the earliest appointment?';\n\nreturn [{ open, speak, tz, startHour, endHour }];"
+      },
+      "id": "CheckHours",
+      "name": "Check Hours (logic)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [540, 80]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendarId": "={{$env.GCAL_CAL_ID}}",
+        "options": {
+          "timeMin": "={{$json.requested_start || $json.nowIso}}",
+          "timeMax": "={{$json.requested_end || new Date(new Date($json.nowIso).getTime()+30*60000).toISOString()}}",
+          "returnAll": true
+        }
+      },
+      "id": "GcalEvents",
+      "name": "Google Calendar: Get Events (window)",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 3,
+      "credentials": { "googleCalendarOAuth2Api": { "id": "YOUR_GCAL_CRED_ID" } },
+      "position": [540, 260]
+    },
+    {
+      "parameters": {
+        "functionCode": "const hasConflict = Array.isArray($json) && $json.length>0;\nconst speak = hasConflict\n  ? 'That time is not available. Would you like me to look for the next opening today or another day?'\n  : 'Good news—this time is free. Shall I book it now?';\nreturn [{ hasConflict, speak }];"
+      },
+      "id": "DecideAvail",
+      "name": "Decide Availability",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [780, 260]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "calendarId": "={{$env.GCAL_CAL_ID}}",
+        "start": "={{$node[\"Parse Input\"].json.requested_start || new Date().toISOString()}}",
+        "end": "={{$node[\"Parse Input\"].json.requested_end || new Date(Date.now()+30*60000).toISOString()}}",
+        "summary": "={{`DualPay Appointment - ${$node[\"Parse Input\"].json.patient_name||'New Customer'}`}}",
+        "description": "={{`Booked by AI agent. Notes: ${$node[\"Parse Input\"].json.notes||''}`}}",
+        "sendUpdates": "all"
+      },
+      "id": "GcalCreate",
+      "name": "Google Calendar: Create Event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 3,
+      "credentials": { "googleCalendarOAuth2Api": { "id": "YOUR_GCAL_CRED_ID" } },
+      "position": [540, 450]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "application": "appXXXXXXXXXXXXXX",
+        "table": "Contacts",
+        "updateKey": "Phone",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "Phone", "fieldValue": "={{$node[\"Parse Input\"].json.caller_phone}}" },
+            { "fieldId": "Name", "fieldValue": "={{$node[\"Parse Input\"].json.patient_name || 'Unknown'}}" },
+            { "fieldId": "LastIntent", "fieldValue": "Booked" },
+            { "fieldId": "Notes", "fieldValue": "={{$node[\"Parse Input\"].json.notes||''}}" }
+          ]
+        }
+      },
+      "id": "AirtableUpsert",
+      "name": "Airtable: Upsert Contact",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 3,
+      "credentials": { "airtableApi": { "id": "YOUR_AIRTABLE_CRED_ID" } },
+      "position": [780, 450]
+    },
+    {
+      "parameters": {
+        "from": "={{$env.TWILIO_FROM}}",
+        "to": "={{$node[\"Parse Input\"].json.caller_phone}}",
+        "message": "={{`DualPay: Your appointment is booked for ${$node[\"Google Calendar: Create Event\"].json.start.dateTime}. Reply STOP to opt out, HELP for help.`}}"
+      },
+      "id": "TwilioSMS",
+      "name": "Twilio: SMS Confirmation",
+      "type": "n8n-nodes-base.twilio",
+      "typeVersion": 2,
+      "credentials": { "twilioApi": { "id": "YOUR_TWILIO_CRED_ID" } },
+      "position": [1000, 450]
+    },
+    {
+      "parameters": {
+        "functionCode": "/* Build the JSON response the voice agent expects. */\nconst prev = $prevNode.output[0].json || $json;\nlet speak = prev.speak || 'Okay.';\n// If we just booked, adjust the speak text\nif ($node['Google Calendar: Create Event']) {\n  const dt = $node['Google Calendar: Create Event'].json?.start?.dateTime || '';\n  if (dt) speak = `All set. I booked your appointment for ${dt}. You'll receive a text confirmation.`;\n}\nreturn [{ speak }];"
+      },
+      "id": "FormatReply",
+      "name": "Format Voice Reply",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [820, 80]
+    },
+    {
+      "parameters": {
+        "responseMode": "lastNode",
+        "responseData": "={{$json}}",
+        "responseCode": 200
+      },
+      "id": "RespondTool",
+      "name": "Respond to Agent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1040, 80]
+    },
+    {
+      "parameters": { "path": "dualpay/voice-summary", "methods": ["POST"] },
+      "id": "WebhookSummary",
+      "name": "Webhook: /dualpay/voice-summary",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [-200, 640]
+    },
+    {
+      "parameters": {
+        "functionCode": "/* Expect JSON like:\n{\n  \"caller_phone\": \"+15551234567\",\n  \"agent_summary\": \"...\",\n  \"transcript\": \"...\",\n  \"intent\": \"booking|info|voicemail\"\n}\n*/\nconst b = $json;\nreturn [{\n  caller_phone: b.caller_phone||'',\n  agent_summary: b.agent_summary||'',\n  transcript: b.transcript||'',\n  intent: b.intent||'unknown',\n  ts: new Date().toISOString()\n}];"
+      },
+      "id": "ParseSummary",
+      "name": "Parse Summary",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [40, 640]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "application": "appXXXXXXXXXXXXXX",
+        "table": "Call Logs",
+        "fieldsUi": {
+          "fieldValues": [
+            { "fieldId": "Phone", "fieldValue": "={{$json.caller_phone}}" },
+            { "fieldId": "Intent", "fieldValue": "={{$json.intent}}" },
+            { "fieldId": "Summary", "fieldValue": "={{$json.agent_summary}}" },
+            { "fieldId": "Transcript", "fieldValue": "={{$json.transcript}}" },
+            { "fieldId": "Timestamp", "fieldValue": "={{$json.ts}}" }
+          ]
+        }
+      },
+      "id": "AirtableLog",
+      "name": "Airtable: Log Call",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 3,
+      "credentials": { "airtableApi": { "id": "YOUR_AIRTABLE_CRED_ID" } },
+      "position": [280, 640]
+    },
+    {
+      "parameters": {
+        "channel": "={{$env.SLACK_CHANNEL_ID}}",
+        "text": "={{`☎️ Voice call from ${$json.caller_phone} — intent: ${$json.intent}\\n${$json.agent_summary}`}}"
+      },
+      "id": "SlackNotify",
+      "name": "Slack: Notify Front Desk",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "credentials": { "slackApi": { "id": "YOUR_SLACK_CRED_ID" } },
+      "position": [520, 640]
+    },
+    {
+      "parameters": {
+        "responseMode": "onReceived",
+        "responseData": "={{{status:'ok'}}}"
+      },
+      "id": "RespondSummary",
+      "name": "HTTP 200 (summary)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [760, 640]
+    }
+  ],
+  "connections": {
+    "Webhook: /dualpay/voice-tool": { "main": [[{ "node": "Parse Input", "type": "main", "index": 0 }]] },
+    "Parse Input": { "main": [[{ "node": "Route by Action", "type": "main", "index": 0 }]] },
+    "Route by Action": {
+      "main": [
+        [{ "node": "Check Hours (logic)", "type": "main", "index": 0 }],
+        [{ "node": "Google Calendar: Get Events (window)", "type": "main", "index": 0 }],
+        [{ "node": "Google Calendar: Create Event", "type": "main", "index": 0 }]
+      ]
+    },
+    "Check Hours (logic)": { "main": [[{ "node": "Format Voice Reply", "type": "main", "index": 0 }]] },
+    "Google Calendar: Get Events (window)": { "main": [[{ "node": "Decide Availability", "type": "main", "index": 0 }]] },
+    "Decide Availability": { "main": [[{ "node": "Format Voice Reply", "type": "main", "index": 0 }]] },
+    "Google Calendar: Create Event": { "main": [[{ "node": "Airtable: Upsert Contact", "type": "main", "index": 0 }]] },
+    "Airtable: Upsert Contact": { "main": [[{ "node": "Twilio: SMS Confirmation", "type": "main", "index": 0 }, { "node": "Format Voice Reply", "type": "main", "index": 0 }]] },
+    "Format Voice Reply": { "main": [[{ "node": "Respond to Agent", "type": "main", "index": 0 }]] },
+    "Webhook: /dualpay/voice-summary": { "main": [[{ "node": "Parse Summary", "type": "main", "index": 0 }]] },
+    "Parse Summary": { "main": [[{ "node": "Airtable: Log Call", "type": "main", "index": 0 }]] },
+    "Airtable: Log Call": { "main": [[{ "node": "Slack: Notify Front Desk", "type": "main", "index": 0 }]] },
+    "Slack: Notify Front Desk": { "main": [[{ "node": "HTTP 200 (summary)", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,85 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "to": "={{$json[\"customerEmail\"]}}",
+        "subject": "Your Best Buy Order Update",
+        "text": "Hello, your order with ID {{$json[\"orderId\"]}} is ready for pickup at {{$json[\"storeName\"]}}. Please visit us during store hours. Thank you for choosing Best Buy!"
+      },
+      "name": "Send Email Notification",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "to": "={{$json[\"customerPhone\"]}}",
+        "message": "Your order {{$json[\"orderId\"]}} is ready for pickup at {{$json[\"storeName\"]}}. Visit us during store hours.",
+        "service": "sms-service"
+      },
+      "name": "Send SMS Notification",
+      "type": "n8n-nodes-base.smsSend",
+      "typeVersion": 1,
+      "position": [
+        250,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "functionCode": "const orderStatus = $json[\"orderStatus\"];\nif (orderStatus === 'ready_for_pickup') {\n  return [{ json: { customerEmail: $json[\"customerEmail\"], orderId: $json[\"orderId\"], storeName: $json[\"storeName\"], customerPhone: $json[\"customerPhone\"] } }];\n}\nreturn [];",
+        "name": "Check Order Status",
+        "type": "n8n-nodes-base.function",
+        "typeVersion": 1,
+        "position": [
+        100,
+        300
+        ]
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": "={{$json[\"workflowId\"]}}"
+      },
+      "name": "Trigger Order Status Check",
+      "type": "n8n-nodes-base.workflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        100,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Trigger Order Status Check": {
+      "main": [
+        [
+          {
+            "node": "Check Order Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Order Status": {
+      "main": [
+        [
+          {
+            "node": "Send Email Notification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send SMS Notification",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  }
+}

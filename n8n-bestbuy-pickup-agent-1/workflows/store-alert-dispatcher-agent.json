@@ -1,0 +1,95 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "channel": "email",
+        "message": "A new pickup order has been detected. Please check the details.",
+        "priority": "high"
+      },
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "sms",
+        "message": "Urgent: A new pickup order has been detected. Check the system for details.",
+        "priority": "high"
+      },
+      "name": "SMS Alert",
+      "type": "n8n-nodes-base.smsSend",
+      "typeVersion": 1,
+      "position": [
+        250,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "resource": "store",
+        "storeId": "={{$json[\"storeId\"]}}"
+      },
+      "name": "Fetch Store Details",
+      "type": "n8n-nodes-base.bestbuyApi",
+      "typeVersion": 1,
+      "position": [
+        400,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "resource": "notification",
+        "message": "Store staff have been alerted about a new pickup order."
+      },
+      "name": "Notify Staff",
+      "type": "n8n-nodes-base.bestbuyApi",
+      "typeVersion": 1,
+      "position": [
+        400,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Email Alert": {
+      "main": [
+        [
+          {
+            "node": "Fetch Store Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SMS Alert": {
+      "main": [
+        [
+          {
+            "node": "Fetch Store Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Store Details": {
+      "main": [
+        [
+          {
+            "node": "Notify Staff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
